@@ -29,7 +29,7 @@ NULLSPACE_GAIN = 0.1   # pull toward home posture in the Jacobian null space
 LIMIT_MARGIN = 1e-3    # rad, stay this far inside joint limits
 TOL = 1e-4             # m, convergence tolerance
 MAX_ITERS = 500
-STALL_ITERS = 50       # stop if the best error hasn't improved for this many iterations
+LINE_SEARCH_HALVINGS = 20  # give up on a step after shrinking it by 2^-20
 
 # Motion parameters
 SPEED = 0.5            # rad/s, peak-ish joint speed for the ramp
@@ -81,23 +81,22 @@ def solve_ik(model: mujoco.MjModel, target: np.ndarray, q_init: np.ndarray,
 
     jacp = np.zeros((3, model.nv))
     eye3, eye7 = np.eye(3), np.eye(N_ARM_JOINTS)
-    q = np.clip(d.qpos[qadr].copy(), lo, hi)
-    q_best, err_best, last_improve = q.copy(), np.inf, 0
 
-    for it in range(MAX_ITERS):
-        d.qpos[qadr] = q
+    def fk(q_arm: np.ndarray) -> np.ndarray:
+        d.qpos[qadr] = q_arm
         mujoco.mj_kinematics(model, d)
-        mujoco.mj_comPos(model, d)  # fills cdof, needed by mj_jac
-        p = tcp_pos(model, d)
-        e = target - p
-        err = float(np.linalg.norm(e))
+        return tcp_pos(model, d).copy()
 
-        if err < err_best - 1e-7:
-            q_best, err_best, last_improve = q.copy(), err, it
-        if err < TOL or it - last_improve > STALL_ITERS:
+    q = np.clip(d.qpos[qadr].copy(), lo, hi)
+    p = fk(q)
+    err = float(np.linalg.norm(target - p))
+
+    for _ in range(MAX_ITERS):
+        if err < TOL:
             break
-
+        e = target - p
         e_step = e * min(1.0, MAX_TASK_STEP / err)
+        mujoco.mj_comPos(model, d)  # fills cdof for the current q, needed by mj_jac
         mujoco.mj_jac(model, d, jacp, None, p, hand_id)
         J_full = jacp[:, dadr]
 
@@ -113,9 +112,23 @@ def solve_ik(model: mujoco.MjModel, target: np.ndarray, q_init: np.ndarray,
             if not (blocked & active).any():
                 break
             active &= ~blocked
-        q = np.clip(q + dq * active, lo, hi)
+        dq = dq * active
 
-    return q_best, err_best, err_best < TOL
+        # Backtracking line search: near singular (stretched-out) poses the full step
+        # overshoots and the error oscillates, so halve it until the error drops.
+        # If no step helps, q is a local minimum of the TCP error: the closest approach.
+        for _ in range(LINE_SEARCH_HALVINGS):
+            q_new = np.clip(q + dq, lo, hi)
+            p_new = fk(q_new)
+            err_new = float(np.linalg.norm(target - p_new))
+            if err_new < err:
+                break
+            dq *= 0.5
+        else:
+            break
+        q, p, err = q_new, p_new, err_new  # d is already at q_new (last fk call)
+
+    return q, err, err < TOL
 
 
 def set_marker(stepper: Stepper, target: np.ndarray) -> None:
@@ -166,8 +179,25 @@ def move_to(model: mujoco.MjModel, data: mujoco.MjData, stepper: Stepper,
 
     mujoco.mj_forward(model, data)
     achieved = tcp_pos(model, data).copy()
+    q_final = data.qpos[:N_ARM_JOINTS].copy()
     return {"target": target, "achieved": achieved, "reachable": reachable,
-            "ik_err": ik_err, "sim_err": float(np.linalg.norm(target - achieved))}
+            "ik_err": ik_err, "sim_err": float(np.linalg.norm(target - achieved)),
+            "q_goal": q_goal, "q_final": q_final,
+            "within_limits": joints_within_limits(model, q_final)}
+
+
+def joints_within_limits(model: mujoco.MjModel, q: np.ndarray) -> bool:
+    lo, hi = model.jnt_range[:N_ARM_JOINTS].T
+    return bool(np.all((q >= lo) & (q <= hi)))
+
+
+def print_joint_angles(model: mujoco.MjModel, q: np.ndarray) -> None:
+    """Print each arm joint's final angle next to its limits."""
+    for j in range(N_ARM_JOINTS):
+        lo, hi = model.jnt_range[j]
+        ok = "ok" if lo <= q[j] <= hi else "OUT OF RANGE"
+        print(f"    joint{j + 1}: {q[j]:+.4f} rad   [{lo:+.4f}, {hi:+.4f}]  margin "
+              f"{min(q[j] - lo, hi - q[j]):.4f}  {ok}")
 
 
 def run_demo(model: mujoco.MjModel, data: mujoco.MjData, stepper: Stepper,
@@ -182,17 +212,21 @@ def run_demo(model: mujoco.MjModel, data: mujoco.MjData, stepper: Stepper,
         a = r["achieved"]
         print(f"  reached [{a[0]:+.4f}, {a[1]:+.4f}, {a[2]:+.4f}]   "
               f"IK error {r['ik_err'] * 1e3:.3f} mm   final position error {r['sim_err'] * 1e3:.3f} mm")
+        print("  final joint angles:")
+        print_joint_angles(model, r["q_final"])
+        print(f"  all joints within limits: {'yes' if r['within_limits'] else 'NO'}")
         results.append(r)
     return results
 
 
 def print_summary(results: list[dict]) -> None:
-    print(f"\n{'#':<3}{'target (m)':<26}{'reachable':<11}{'IK err (mm)':>12}{'final err (mm)':>16}")
-    print("-" * 68)
+    print(f"\n{'#':<3}{'target (m)':<26}{'reachable':<11}{'IK err (mm)':>12}{'final err (mm)':>16}"
+          f"{'in limits':>11}")
+    print("-" * 79)
     for i, r in enumerate(results, 1):
         t = r["target"]
         print(f"{i:<3}[{t[0]:+.2f}, {t[1]:+.2f}, {t[2]:+.2f}]{'':<6}{str(r['reachable']):<11}"
-              f"{r['ik_err'] * 1e3:>12.3f}{r['sim_err'] * 1e3:>16.3f}")
+              f"{r['ik_err'] * 1e3:>12.3f}{r['sim_err'] * 1e3:>16.3f}{str(r['within_limits']):>11}")
 
 
 def main() -> None:
