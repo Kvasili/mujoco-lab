@@ -1,3 +1,7 @@
 mujoco_menagerie/
 __pycache__/
 *.pyc
+star_cell/
+testing-franka/videos/
+.DS_Store
+MUJOCO_LOG.TXT

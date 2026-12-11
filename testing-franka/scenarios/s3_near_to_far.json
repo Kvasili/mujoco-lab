@@ -1,0 +1,8 @@
+{
+  "name": "s3_near_to_far",
+  "description": "Opposite direction to the demo: pick near the robot, place towards the far edge, on a line 16 cm to the robot's left of centre.",
+  "frame": "table",
+  "units": "cm",
+  "start":  {"x": 8.0,  "y": 55.0, "yaw_deg": 0.0},
+  "target": {"x": 38.0, "y": 55.0}
+}

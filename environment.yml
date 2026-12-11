@@ -1,0 +1,26 @@
+# macOS (Apple Silicon) environment for mujoco-lab.
+#
+# Create it (tested on macOS, conda 26.9):
+#   conda create -n claude-work --override-channels -c conda-forge python=3.11 pip
+#   conda activate claude-work
+#   pip install -r requirements.txt
+#
+# Or, if Anaconda's channel Terms of Service are accepted (or `defaults` is removed from
+# ~/.condarc), in one step:
+#   conda env create -f environment.yml
+# Without that, conda >= 26 refuses `env create` because it checks the ToS of the channels
+# in ~/.condarc before it reads this file, even with `nodefaults` below.
+#
+# Python comes from conda-forge; every other package is pinned in requirements.txt,
+# frozen from the original Windows workstation.
+# environment-windows.yml is that workstation's original export, kept for reference.
+# On macOS, run scripts that open the MuJoCo viewer with `mjpython` instead of `python`.
+name: claude-work
+channels:
+  - conda-forge
+  - nodefaults  # don't fall back to Anaconda's ToS-gated `defaults` channel
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - -r requirements.txt

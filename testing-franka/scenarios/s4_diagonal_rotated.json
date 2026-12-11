@@ -1,0 +1,8 @@
+{
+  "name": "s4_diagonal_rotated",
+  "description": "Diagonal move from the far-right area to the near-left area; the cube starts rotated 30 degrees, so the gripper must turn to grasp it.",
+  "frame": "table",
+  "units": "cm",
+  "start":  {"x": 36.0, "y": 12.0, "yaw_deg": 30.0},
+  "target": {"x": 10.0, "y": 66.0}
+}

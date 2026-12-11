@@ -1,0 +1,8 @@
+{
+  "name": "s2_lateral",
+  "description": "Sideways move across the robot's front, left side to right side, at mid depth.",
+  "frame": "table",
+  "units": "cm",
+  "start":  {"x": 20.0, "y": 65.0, "yaw_deg": 0.0},
+  "target": {"x": 20.0, "y": 13.0}
+}

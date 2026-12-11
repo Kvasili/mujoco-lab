@@ -1,0 +1,8 @@
+{
+  "name": "s1_demo",
+  "description": "Same as the recorded 2026-12-08 demo: pick at the far edge on the robot's centre line, place near the robot.",
+  "frame": "table",
+  "units": "cm",
+  "start":  {"x": 43.0, "y": 40.0, "yaw_deg": 0.0},
+  "target": {"x": 6.0,  "y": 38.0}
+}
