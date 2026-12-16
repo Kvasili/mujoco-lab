@@ -5,3 +5,16 @@ star_cell/
 testing-franka/videos/
 .DS_Store
 MUJOCO_LOG.TXT
+# testing-ur3e: raw lab photos + scan (GPS in the .obj header, people in the scan) and the
+# backdrop prepare_scan.py derives from it
+testing-ur3e/images/
+testing-ur3e/assets/scan/
+
+# zipped copies made for sharing (testing-ur3e/images and assets/scan never go in them)
+share/
+
+# testing-ur3e is its own repository (github.com/Kvasili/testing-ur3e)
+testing-ur3e/
+
+# testing-franka is its own repository now (github.com/Kvasili/testing-franka)
+testing-franka/
